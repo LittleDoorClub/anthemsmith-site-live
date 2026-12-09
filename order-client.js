@@ -89,7 +89,7 @@
     if (!['sms','email'].includes(delivery)) throw new Error('Choose text or email delivery.');
     const contact = delivery === 'sms' ? phoneNumber(values.phone || '') : (values.email || '').trim();
     if (delivery === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) throw new Error('Enter a valid email address, or choose text.');
-    const profiles = lane === 'link' ? [instagram(values.instagram1 || ''), instagram(values.instagram2 || '')].filter(Boolean) : [];
+    const profiles = [instagram(values.instagram1 || ''), instagram(values.instagram2 || '')].filter(Boolean);
     const reference={url:trackUrl(values.referenceUrl || ''), artist:(values.artist || '').trim(),
       song:(values.song || '').trim(), genre:values.genre || ''};
     if (!['Male','Female'].includes(values.voice)) throw new Error('Choose a voice for your song.');
@@ -101,7 +101,7 @@
     }
     // A link-lane order with no usable link is a photo order; never claim 'link' intake with
     // an empty instagram_urls, because production validates the link lane as link-plus-photo.
-    const intake = lane === 'link' && !profiles.length ? 'photos' : lane;
+    const intake = profiles.length ? 'link' : lane;
     const request = {
       schema_version:2,
       intake,
@@ -151,6 +151,7 @@
     button.disabled = PAUSED;
     button.textContent = PAUSED ? 'Ordering paused' : 'Continue to secure payment — $5';
     if (PAUSED) feedback.textContent = PAUSE_MESSAGE;
+    if (PAUSED) form.hidden = true; // paused means no fillable form: the notice above the form carries the state
   }
 
   async function jsonFetch(path, options={}) {

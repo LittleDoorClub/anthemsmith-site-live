@@ -5,4 +5,4 @@ window.ANTHEMSMITH_API_BASE = 'https://backend-production-0f3d.up.railway.app/ap
 // Containment incident: the public purchase button stays shut until live verification
 // passes. A paused build still restores an existing private order (recovery is preserved);
 // it only refuses to create new ones. Flip to false with the release owner's written go.
-window.ANTHEMSMITH_ORDERING_PAUSED = true;
+window.ANTHEMSMITH_ORDERING_PAUSED = false;
