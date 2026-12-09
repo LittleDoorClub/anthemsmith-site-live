@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Claim a free custom song from AnthemSmith — while the giveaway pool lasts.">
+<title>Claim a free song — 🎶 AnthemSmith🎵🔨</title>
+<link rel="icon" type="image/webp" href="assets/anthemsmith-mark.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<p><a href="index.html">← Back to AnthemSmith</a></p>
+<span class="eyebrow">THE GIVEAWAY</span>
+<h1>A free song, on us.</h1>
+<p class="muted">Your photos and inside jokes, forged into an original song — free while the pool lasts. One per person.</p>
+<p id="claimCounter" role="status" aria-live="polite"><strong>Checking the pool…</strong></p>
+
+<section id="claimClosed" hidden>
+<h2 id="claimClosedTitle"></h2>
+<p id="claimClosedText"></p>
+<p><a class="primary" href="index.html">Get your song — $5</a></p>
+</section>
+
+<form id="claimForm" hidden>
+<fieldset class="intake-step"><legend>1. Add your photos</legend>
+<label for="photoUpload"><b>Photos or a screenshot of your grid</b> <span class="required-badge">Required</span></label>
+<p class="small">Your song is built from what it sees. Up to 10 images.</p>
+<input type="file" id="photoUpload" accept="image/jpeg,image/png,image/webp" multiple>
+<p class="small">JPG, PNG or WebP · Up to 15 MB each, 50 MB total</p>
+<p class="intake-error" id="photoCount" role="status"></p>
+<label>Instagram profile <span class="optional">optional — adds context</span><input type="url" id="instagram1" placeholder="https://www.instagram.com/yourname/"></label>
+<label>Captions and inside jokes <span class="optional">optional — but it’s the good stuff</span><textarea id="captions" maxlength="4000" placeholder="Who’s in these, what was going on, the joke nobody else gets"></textarea></label>
+</fieldset>
+
+<fieldset class="intake-step"><legend>2. Pick your song</legend>
+<div class="form-row">
+<label>Song type<select id="categorySelect"><option value="My Story">My Story / Biography</option><option>Funny</option><option>Couples</option><option>Friendship</option></select></label>
+<label>Mood<select id="moodSelect"></select></label>
+</div>
+</fieldset>
+
+<fieldset class="intake-step"><legend>3. Pick the sound</legend>
+<label>Genre<select id="genre"><option value="">Choose a genre or add a reference</option><option>Pop</option><option>R&amp;B / Soul</option><option>Indie / Alternative</option><option>Acoustic / Folk</option><option>Hip-hop</option><option>Rock</option><option>Country</option><option>EDM</option></select></label>
+<fieldset class="voice"><legend>Choose a voice <span class="required-badge">Required</span></legend>
+<label><input type="radio" name="voice" value="Male" required> Male</label>
+<label><input type="radio" name="voice" value="Female" required> Female</label>
+</fieldset>
+<details><summary>Or match a song you love <span class="optional">optional</span></summary>
+<label>YouTube video or Spotify track link<input id="referenceUrl" maxlength="2000" type="url" placeholder="Paste a video or track link"></label>
+<div class="form-row"><label>Artist<input id="artist" maxlength="200" placeholder="Artist name"></label><label>Song title<input id="songTitle" maxlength="200" placeholder="Song title"></label></div>
+<p class="small">A link, or an artist and title together, takes the place of the genre.</p>
+</details>
+</fieldset>
+
+<details class="personal-details"><summary>Add names &amp; the details we shouldn’t miss</summary>
+<label>Who’s it about?<input id="names" maxlength="4000" placeholder="Your name, their name, or both"></label>
+<label>Memories, captions or inside jokes<textarea id="details" maxlength="4000" placeholder="Paste the moments you want included…"></textarea></label>
+</details>
+
+<fieldset class="intake-step"><legend>4. Where should your song go?</legend>
+<label>Mobile number<input type="tel" id="deliveryPhone" autocomplete="tel" placeholder="(555) 123-4567" required></label>
+<p class="small">Free songs are claimed by text — one per number, and your song’s private link lands here when it’s ready. US numbers; outside the US or Canada, start with + and your country code.</p>
+</fieldset>
+
+<fieldset class="intake-step"><label class="gate-line"><input type="checkbox" id="consent" value="yes" required><span>I have permission to share these photos, captions and details. <a href="privacy.html">Privacy Notice</a> · <a href="terms.html">Terms</a></span></label></fieldset>
+
+<p id="claimStatus" class="intake-error" role="status" aria-live="polite"></p>
+<button class="primary" id="claimButton" type="submit">Claim my free song</button>
+</form>
+
+<section id="claimDone" hidden>
+<h2>You’re in.</h2>
+<p>Your free song is claimed. We’re really looking at your photos to build you something badass — your custom song lands within the hour, by text, at the number you gave us.</p>
+<p><a id="claimPrivateLink" href="backend-song.html">Save your private order link</a> — it plays your song the moment it’s ready, from any device.</p>
+<p class="small">One free song per person. Want another? <a href="index.html">Get a song — $5</a>.</p>
+</section>
+</main>
+<script src="order-config.js"></script>
+<script src="claim-client.js"></script>
+</body>
+</html>
