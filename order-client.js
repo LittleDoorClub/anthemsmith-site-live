@@ -16,6 +16,7 @@
   const laneFields = {link:'laneDetails0', screenshot:'laneDetails1', photos:'laneDetails2'};
   let pending = null, busy = false, pollTimer = null, networkFailures = 0;
   let watchVersion = 0, clearMedia = () => {};
+  let songBlob = null, songBlobOrderId = null;
 
   if (api.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(api.hostname)) {
     (feedback || brief).textContent = 'The order service is temporarily unavailable. Please try again shortly.';
@@ -190,6 +191,85 @@
     return uuid.test(order.order_id) ? /^[A-Za-z0-9_-]{43}$/.test(order.recovery_token)
       : oldOrder.test(order.order_id) && /^[A-Za-z0-9_-]{32,256}$/.test(order.recovery_token);
   }
+  function sharePageUrl(order) {
+    // The backend serves a public share page per order at /song/<token> on
+    // the API host root (the API base minus its /api mount). That page
+    // carries the photo, the song and the order link, so it is the one URL
+    // worth sending to other people.
+    const base = api.href.replace(/\/+$/, '').replace(/\/api$/, '');
+    return base + '/song/' + encodeURIComponent(order.recovery_token);
+  }
+  function fallbackCopy(text, done) {
+    const field=document.createElement('textarea');
+    field.value=text; field.style.position='fixed'; field.style.opacity='0';
+    document.body.append(field); field.select();
+    try { document.execCommand('copy'); done(); } catch (_) { /* leave the link visible in the page */ }
+    field.remove();
+  }
+  function copyShareLink(url, button) {
+    const done=() => {
+      if (!button) return;
+      const original=button.textContent;
+      button.textContent='Link copied';
+      setTimeout(()=>{button.textContent=original;},2000);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done,()=>fallbackCopy(url,done));
+    } else fallbackCopy(url,done);
+  }
+  function shareControls(order) {
+    const url=sharePageUrl(order);
+    const title='My AnthemSmith song';
+    const text='AnthemSmith turned my photo into a full custom song — hear it, then get your own for $5: https://anthemsmith.com';
+    const wrap=document.createElement('div');
+    const heading=document.createElement('h3');heading.textContent='Share your song';
+    const shareBtn=document.createElement('button');
+    shareBtn.type='button';shareBtn.className='primary';shareBtn.textContent='Share…';
+    shareBtn.addEventListener('click',async()=>{
+      // Prefer sharing the actual files (the MP3 and the photo) so the song
+      // itself travels; fall back to title/text/link where files cannot go.
+      try {
+        const files=[];
+        if (songBlob && songBlobOrderId===order.order_id) {
+          files.push(new File([songBlob],'AnthemSmith-song.mp3',{type:'audio/mpeg'}));
+        }
+        try {
+          const photoResponse=await fetch(url+'/photo',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+          if (photoResponse.ok) {
+            const photoBlob=await photoResponse.blob();
+            if (photoBlob.type.startsWith('image/')) {
+              const ext=photoBlob.type==='image/png' ? '.png' : photoBlob.type==='image/webp' ? '.webp' : '.jpg';
+              files.push(new File([photoBlob],'AnthemSmith-photo'+ext,{type:photoBlob.type}));
+            }
+          }
+        } catch (_) { /* The shared page still shows the photo; files are a bonus. */ }
+        if (files.length && navigator.canShare && navigator.canShare({files})) {
+          await navigator.share({files,title,text,url});
+          return;
+        }
+      } catch (error) {
+        if (error && error.name==='AbortError') return;
+      }
+      if (navigator.share) {
+        try { await navigator.share({title,text,url}); } catch (_) { /* dismissed */ }
+      } else copyShareLink(url,copyBtn);
+    });
+    const wa=document.createElement('a');
+    wa.href='https://wa.me/?text='+encodeURIComponent(text+' '+url);
+    wa.target='_blank'; wa.rel='noopener noreferrer';
+    wa.className='primary'; wa.textContent='WhatsApp';
+    const copyBtn=document.createElement('button');
+    copyBtn.type='button'; copyBtn.className='primary'; copyBtn.textContent='Copy link';
+    copyBtn.addEventListener('click',()=>copyShareLink(url,copyBtn));
+    const igNote=document.createElement('p');
+    igNote.className='small';
+    igNote.textContent='Sharing to Instagram? Tap Share and choose Instagram — your photo and the song itself attach there. Instagram offers no web link that composes a post or DM, so the Share button is the way in.';
+    const cta=document.createElement('a');
+    cta.href='https://anthemsmith.com'; cta.className='primary';
+    cta.textContent='Get your own song — $5';
+    wrap.append(heading,shareBtn,wa,copyBtn,igNote,cta);
+    return wrap;
+  }
   function clearPoll() {if(pollTimer) clearTimeout(pollTimer);pollTimer=null;}
   function showOrder(order, heading, message) {
     brief.hidden=false;brief.replaceChildren();
@@ -231,7 +311,7 @@
       download.removeAttribute('href');
       audio.hidden=true; download.hidden=true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl=null;
+      objectUrl=null; songBlob=null; songBlobOrderId=null;
     };
     function failed() {
       if (controller.signal.aborted) return;
@@ -261,7 +341,8 @@
       } finally {reader.releaseLock();}
       if (controller.signal.aborted) return;
       if (!size) throw new Error();
-      objectUrl=URL.createObjectURL(new Blob(parts,{type:'audio/mpeg'}));
+      songBlob=new Blob(parts,{type:'audio/mpeg'}); songBlobOrderId=order.order_id;
+      objectUrl=URL.createObjectURL(songBlob);
       function fullLength() {
         return Number.isFinite(audio.duration) && audio.duration>=180 && audio.duration<=240;
       }
@@ -305,6 +386,7 @@
           const url=safeUrl(data.audio_url);const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src=url;
           const link=document.createElement('a');link.href=url;link.textContent='Download your song';link.className='text-button';link.download='AnthemSmith-song.mp3';link.referrerPolicy='no-referrer';brief.append(audio,link);
         } else {const p=document.createElement('p');p.textContent='Your download link is being prepared. Check again in a moment.';brief.append(p);action('Refresh download',()=>watch(order));}
+        if (uuid.test(order.order_id)) brief.append(shareControls(order));
         const note=document.createElement('p');note.className='small';
         const receipt=data.notification_receipt?.status || data.notification_status;
         if(receipt==='delivered') note.textContent='Your delivery message was delivered.';
