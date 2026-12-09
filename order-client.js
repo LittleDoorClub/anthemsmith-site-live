@@ -13,7 +13,7 @@
   const oldOrder = /^AS-[A-Za-z0-9_-]{8,80}$/;
   const cancelledReturn = new URLSearchParams(location.search).get('cancelled') === '1';
   const api = new URL(window.ANTHEMSMITH_API_BASE || '/api', location.origin);
-  const laneFields = {link:'laneDetails0', screenshot:'laneDetails1', photos:'laneDetails2'};
+  const captionsField = 'laneDetails2';
   let pending = null, busy = false, pollTimer = null, networkFailures = 0;
   let watchVersion = 0, clearMedia = () => {};
   let songBlob = null, songBlobOrderId = null;
@@ -38,12 +38,16 @@
     if (!/^\+[1-9]\d{7,14}$/.test(normalized)) throw new Error('Include your country code, starting with +, or choose email.');
     return normalized;
   }
-  function instagram(value) {
-    if (!value.trim()) return null;
-    const u = new URL(value.trim());
-    const match = u.pathname.match(/^\/([A-Za-z0-9_.]{1,30})\/?$/);
-    if (u.protocol !== 'https:' || !['instagram.com','www.instagram.com'].includes(u.hostname) || !match || ['p','reel','reels','stories','explore','accounts'].includes(match[1].toLowerCase())) throw new Error('Paste a complete Instagram profile link.');
-    return 'https://www.instagram.com/' + match[1] + '/';
+  function instagramHandle(value) {
+    // Optional @handle, for delivery shoutouts only. It is never an intake
+    // source: a bare handle, an @handle, or a pasted profile link all
+    // normalize to the canonical profile URL the brief already carries.
+    const raw = (value || '').trim();
+    if (!raw) return null;
+    const fromUrl = raw.match(/^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([A-Za-z0-9_.]{1,30})\/?$/i);
+    const handle = fromUrl ? fromUrl[1] : raw.replace(/^@+/, '');
+    if (!/^[A-Za-z0-9_.]{1,30}$/.test(handle) || ['p','reel','reels','stories','explore','accounts'].includes(handle.toLowerCase())) throw new Error('That does not look like an Instagram handle — or just leave it blank.');
+    return 'https://www.instagram.com/' + handle + '/';
   }
   function trackUrl(value) {
     const raw=value.trim();
@@ -77,20 +81,20 @@
   }
   function collect() {
     const values = Object.fromEntries(Array.from(new FormData(form)).filter(([,v]) => typeof v === 'string'));
-    const lane = values.intake_lane;
-    if (!(lane in laneFields)) throw new Error('Choose how you want to share your story.');
     const files = selectedIntakeFiles();
-    // The upload is the anchor on EVERY lane: production rejects an Instagram order with no
-    // photo (422 instagram_photo_upload_required). The profile link is optional context.
+    // The upload is the only source: production rejects an order with no
+    // photo (422 instagram_photo_upload_required). The optional @handle
+    // rides along as context; it never substitutes for an upload.
     if (!files.length) throw new Error('Add at least one photo or a grid screenshot — that is what your song is built from.');
-    const max = lane === 'screenshot' ? 2 : 10;
+    const max = 10;
     if (files.length > max || files.reduce((s,f)=>s+f.size,0) > 50*1024*1024 || files.some(f=>f.size<=0 || f.size>15*1024*1024 || !['image/jpeg','image/png','image/webp'].includes(f.type))) throw new Error('Use JPG, PNG or WebP images: up to 15 MB each and 50 MB total.');
     if (values.consent !== 'yes') throw new Error('Please confirm you have permission to share this content.');
     const delivery = values.delivery;
     if (!['sms','email'].includes(delivery)) throw new Error('Choose text or email delivery.');
     const contact = delivery === 'sms' ? phoneNumber(values.phone || '') : (values.email || '').trim();
     if (delivery === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) throw new Error('Enter a valid email address, or choose text.');
-    const profiles = [instagram(values.instagram1 || ''), instagram(values.instagram2 || '')].filter(Boolean);
+    const profile = instagramHandle(values.instagramHandle || '');
+    const profiles = profile ? [profile] : [];
     const reference={url:trackUrl(values.referenceUrl || ''), artist:(values.artist || '').trim(),
       song:(values.song || '').trim(), genre:values.genre || ''};
     if (!['Male','Female'].includes(values.voice)) throw new Error('Choose a voice for your song.');
@@ -100,14 +104,11 @@
     if (!reference.genre && !reference.url && !reference.artist) {
       throw new Error('Choose a genre, paste a song link, or enter both an artist and song title.');
     }
-    // A link-lane order with no usable link is a photo order; never claim 'link' intake with
-    // an empty instagram_urls, because production validates the link lane as link-plus-photo.
-    const intake = profiles.length ? 'link' : lane;
     const request = {
       schema_version:2,
-      intake,
+      intake:'photos',
       instagram_urls:profiles,
-      captions:(values[laneFields[lane]] || '').trim(),
+      captions:(values[captionsField] || '').trim(),
       details:(values.details || '').trim(),
       names:(values.names || '').trim(),
       category:values.category,

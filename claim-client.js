@@ -66,12 +66,16 @@
     if (!/^\+[1-9]\d{7,14}$/.test(normalized)) throw new Error('Include your country code, starting with +, if you are outside the US or Canada.');
     return normalized;
   }
-  function instagram(value) {
-    if (!value.trim()) return null;
-    const u = new URL(value.trim());
-    const match = u.pathname.match(/^\/([A-Za-z0-9_.]{1,30})\/?$/);
-    if (u.protocol !== 'https:' || !['instagram.com', 'www.instagram.com'].includes(u.hostname) || !match || ['p', 'reel', 'reels', 'stories', 'explore', 'accounts'].includes(match[1].toLowerCase())) throw new Error('Paste a complete Instagram profile link.');
-    return 'https://www.instagram.com/' + match[1] + '/';
+  function instagramHandle(value) {
+    // Optional @handle, for delivery shoutouts only — never an intake
+    // source. Mirrors order-client.js: a bare handle, an @handle, or a
+    // pasted profile link all normalize to the canonical profile URL.
+    const raw = (value || '').trim();
+    if (!raw) return null;
+    const fromUrl = raw.match(/^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([A-Za-z0-9_.]{1,30})\/?$/i);
+    const handle = fromUrl ? fromUrl[1] : raw.replace(/^@+/, '');
+    if (!/^[A-Za-z0-9_.]{1,30}$/.test(handle) || ['p', 'reel', 'reels', 'stories', 'explore', 'accounts'].includes(handle.toLowerCase())) throw new Error('That does not look like an Instagram handle — or just leave it blank.');
+    return 'https://www.instagram.com/' + handle + '/';
   }
   function trackUrl(value) {
     const raw = value.trim();
@@ -120,7 +124,7 @@
     }
     if (!document.getElementById('consent').checked) throw new Error('Please confirm you have permission to share this content.');
     const contact = phoneNumber(document.getElementById('deliveryPhone').value || '');
-    const profile = instagram(document.getElementById('instagram1').value || '');
+    const profile = instagramHandle(document.getElementById('instagramHandle').value || '');
     const reference = {
       url: trackUrl(document.getElementById('referenceUrl').value || ''),
       artist: document.getElementById('artist').value.trim(),
@@ -137,7 +141,7 @@
     if (!voice) throw new Error('Choose a voice for your song.');
     const request = {
       schema_version: 2,
-      intake: profile ? 'link' : 'photos',
+      intake: 'photos',
       instagram_urls: profile ? [profile] : [],
       captions: document.getElementById('captions').value.trim(),
       details: document.getElementById('details').value.trim(),

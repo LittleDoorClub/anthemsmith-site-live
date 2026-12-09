@@ -37,9 +37,6 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-create]');if
 $('#demoCreate').onclick=()=>openBuilder(activeStory);$('#categorySelect').onchange=moods;
 render();onePlayerLaw();moods();
 
-$('#addProfile').onclick=()=>{const open=$('#secondProfile').hidden;$('#secondProfile').hidden=!open;$('#instagram2').disabled=!open;$('#addProfile').textContent=open?'− Remove second Instagram':'+ Add a second Instagram';if(open)$('#instagram2').focus()};
-for(const selector of ['#instagram1','#instagram2']){$(selector).addEventListener('input',e=>{const f=e.target;f.setCustomValidity('');if(!f.value.trim())return;try{const u=new URL(f.value);if(u.protocol!=='https:'||!['instagram.com','www.instagram.com'].includes(u.hostname.toLowerCase())||u.pathname==='/'||/^\/(p|reel|reels|stories)\//.test(u.pathname))f.setCustomValidity('Paste an Instagram profile URL, not a post link.')}catch{f.setCustomValidity('Paste a complete Instagram profile URL.')}})}
-
 const intakeFiles={photos:[]};
 const fileConfig={photos:{input:'photoUpload',status:'photoCount',preview:'photoPreviews',limit:10}};
 const fileUrls={photos:[]};

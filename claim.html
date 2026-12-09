@@ -24,12 +24,12 @@
 
 <form id="claimForm" hidden>
 <fieldset class="intake-step"><legend>1. Add your photos</legend>
-<label for="photoUpload"><b>Photos or a screenshot of your grid</b> <span class="required-badge">Required</span></label>
-<p class="small">Your song is built from what it sees. Up to 10 images.</p>
+<label for="photoUpload"><b>Your grid screenshot, or your favorite photos</b> <span class="required-badge">Required</span></label>
+<p class="small">Screenshot your Instagram grid (Profile → your posts) and upload it — or pick up to 10 photos. That is what your song is built from.</p>
 <input type="file" id="photoUpload" accept="image/jpeg,image/png,image/webp" multiple>
 <p class="small">JPG, PNG or WebP · Up to 15 MB each, 50 MB total</p>
 <p class="intake-error" id="photoCount" role="status"></p>
-<label>Instagram profile <span class="optional">optional — adds context</span><input type="url" id="instagram1" placeholder="https://www.instagram.com/yourname/"></label>
+<label>Your Instagram @ <span class="optional">optional — just so we can shout you out</span><input type="text" id="instagramHandle" placeholder="@yourname" maxlength="31" autocomplete="off" spellcheck="false"></label>
 <label>Captions and inside jokes <span class="optional">optional — but it’s the good stuff</span><textarea id="captions" maxlength="4000" placeholder="Who’s in these, what was going on, the joke nobody else gets"></textarea></label>
 </fieldset>
 
