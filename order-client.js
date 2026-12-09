@@ -213,7 +213,7 @@
   async function createCheckout(order) {
     if (PAUSED) throw new Error('Checkout is paused. You can check your saved order here.');
     const data=await jsonFetch('/orders/'+encodeURIComponent(order.order_id)+'/checkout',{method:'POST',headers:{Authorization:'Bearer '+order.recovery_token,'Idempotency-Key':order.order_id+'-checkout'}});
-    showCheckout(order,data.checkout_url);
+    window.location.assign(safeUrl(data.checkout_url,['checkout.stripe.com','buy.stripe.com']));
   }
   async function loadPrivateSong(order) {
     const controller=new AbortController();
@@ -380,7 +380,7 @@
       const order={order_id:data.order_id,recovery_token:data.recovery_token};
       if(!validOrder(order))throw new Error('We could not save your recovery link. Please try again before paying.');
       persist(order);feedback.textContent='';
-      showOrder(order,'Your request is saved.','Preparing your secure payment link. Keep your private order link so you can return later.');
+      feedback.textContent='Taking you to payment…';
       if(data.status==='awaiting_payment' || data.status==='draft') await createCheckout(order);
       else await watch(order);
       brief.scrollIntoView({behavior:'smooth',block:'start'});
