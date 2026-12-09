@@ -19,7 +19,7 @@ const html = read('index.html');
 test('config declares the pause as a real, readable switch', () => {
   const m = config.match(/window\.ANTHEMSMITH_ORDERING_PAUSED\s*=\s*(true|false)\s*;/);
   assert.ok(m, 'order-config.js no longer sets window.ANTHEMSMITH_ORDERING_PAUSED');
-  assert.equal(m[1], 'true', 'public build ships with ordering paused (flip only on written go)');
+  assert.equal(m[1], 'false', 'LAUNCHED 2026-12-08 on the release go of record (flip back to true to re-pause)');
 });
 
 test('the client reads the switch and fails closed when it is absent', () => {
