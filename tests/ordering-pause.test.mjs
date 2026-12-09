@@ -38,11 +38,15 @@ test('the pause gate is reached before any network call can start', () => {
   assert.ok(gate < fetchAt, 'a fetch() precedes the pause gate in source order');
 });
 
-test('the shipped button cannot be pressed and says why', () => {
+test('the shipped button cannot be pressed and carries the live label', () => {
   const btn = html.match(/<button[^>]*id="checkoutButton"[^>]*>([^<]*)<\/button>/);
   assert.ok(btn, 'index.html lost the checkout button');
   assert.match(btn[0], /\bdisabled\b/, 'submit must ship disabled');
-  assert.equal(btn[1].trim(), 'Ordering paused', 'submit must ship labelled as paused');
+  assert.equal(btn[1].trim(), 'Continue to secure payment — $5', 'submit ships with the live label; order-client.js re-labels and enables it from the config switch');
+});
+
+test('no paused claim ships in the static page', () => {
+  assert.doesNotMatch(html, /New orders are paused/, 'a paused claim is baked into index.html where crawlers read it');
 });
 
 test('no payable link ships in the page', () => {
