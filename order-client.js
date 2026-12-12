@@ -208,7 +208,10 @@
     // Store only the private recovery credential, never the photos or contact.
     try {
       if (uuid.test(order.order_id)) {
-        sessionStorage.setItem('anthemsmith_private_'+order.order_id,JSON.stringify({order_id:order.order_id,token:order.recovery_token}));
+        let kept=null;
+        try { kept=JSON.parse(sessionStorage.getItem('anthemsmith_private_'+order.order_id)||'null'); } catch (_) {}
+        const shareToken=order.share_token || (kept && kept.share_token) || null;
+        sessionStorage.setItem('anthemsmith_private_'+order.order_id,JSON.stringify({order_id:order.order_id,token:order.recovery_token,share_token:shareToken}));
       } else {
         localStorage.setItem(storageKey,JSON.stringify(order));
       }
@@ -231,12 +234,14 @@
       : oldOrder.test(order.order_id) && /^[A-Za-z0-9_-]{32,256}$/.test(order.recovery_token);
   }
   function sharePageUrl(order) {
-    // The backend serves a public share page per order at /song/<token> on
-    // the API host root (the API base minus its /api mount). That page
-    // carries the photo, the song and the order link, so it is the one URL
-    // worth sending to other people.
+    // The public share page rides the order's SHARE token — the read-only
+    // capability the backend issues for exactly this (the ready text builds
+    // the same link). The recovery token is owner authority: it never
+    // leaves the owner surface, on any share control. No share token, no
+    // public link — the controls below simply omit the link actions.
+    if (!order.share_token) return '';
     const base = api.href.replace(/\/+$/, '').replace(/\/api$/, '');
-    return base + '/song/' + encodeURIComponent(order.recovery_token);
+    return base + '/song/' + encodeURIComponent(order.share_token);
   }
   function fallbackCopy(text, done) {
     const field=document.createElement('textarea');
@@ -272,7 +277,7 @@
         if (songBlob && songBlobOrderId===order.order_id) {
           files.push(new File([songBlob],'AnthemSmith-song.mp3',{type:'audio/mpeg'}));
         }
-        try {
+        if (url) try {
           const photoResponse=await fetch(url+'/photo',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
           if (photoResponse.ok) {
             const photoBlob=await photoResponse.blob();
@@ -283,15 +288,15 @@
           }
         } catch (_) { /* The shared page still shows the photo; files are a bonus. */ }
         if (files.length && navigator.canShare && navigator.canShare({files})) {
-          await navigator.share({files,title,text,url});
+          await navigator.share(url?{files,title,text,url}:{files,title,text});
           return;
         }
       } catch (error) {
         if (error && error.name==='AbortError') return;
       }
       if (navigator.share) {
-        try { await navigator.share({title,text,url}); } catch (_) { /* dismissed */ }
-      } else copyShareLink(url,copyBtn);
+        if (url) { try { await navigator.share({title,text,url}); } catch (_) { /* dismissed */ } }
+      } else if (url) copyShareLink(url,copyBtn);
     });
     const wa=document.createElement('a');
     wa.href='https://wa.me/?text='+encodeURIComponent(text+' '+url);
@@ -306,7 +311,8 @@
     const cta=document.createElement('a');
     cta.href='https://anthemsmith.com'; cta.className='primary';
     cta.textContent='Get your own song — $5';
-    wrap.append(heading,shareBtn,wa,copyBtn,igNote,cta);
+    if (url) wrap.append(heading,shareBtn,wa,copyBtn,igNote,cta);
+    else wrap.append(heading,shareBtn,igNote,cta);
     return wrap;
   }
   function clearPoll() {if(pollTimer) clearTimeout(pollTimer);pollTimer=null;}
@@ -504,7 +510,7 @@
       if(!pending || pending.fingerprint!==fingerprint)pending={fingerprint,key:crypto.randomUUID()};
       const payload=new FormData();payload.append('request',JSON.stringify(request));files.forEach(f=>payload.append('files',intakeSnapshots.get(f).blob,f.name));
       const data=await jsonFetch('/orders',{method:'POST',headers:{'Idempotency-Key':pending.key},body:payload});
-      const order={order_id:data.order_id,recovery_token:data.recovery_token};
+      const order={order_id:data.order_id,recovery_token:data.recovery_token,share_token:data.share_token};
       if(!validOrder(order))throw new Error('We could not save your recovery link. Please try again before paying.');
       persist(order);feedback.textContent='';
       feedback.textContent='Taking you to payment…';
@@ -536,7 +542,7 @@
       } else if (uuid.test(id || '')) {
         try {
           const saved=JSON.parse(sessionStorage.getItem('anthemsmith_private_'+id));
-          if (saved?.order_id===id) order={order_id:id,recovery_token:saved.token};
+          if (saved?.order_id===id) order={order_id:id,recovery_token:saved.token,share_token:saved.share_token};
         } catch (_) {}
       } else if (oldOrder.test(id || '') || (!addressed && form)) {
         try {
