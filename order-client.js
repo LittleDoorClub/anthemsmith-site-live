@@ -156,6 +156,44 @@
     if (PAUSED) form.hidden = true; // paused means no fillable form: the notice above the form carries the state
   }
 
+  // Android photo pickers grant only temporary read access to a picked File:
+  // by submit time the grant can be gone and File.arrayBuffer() throws
+  // NotReadableError, killing the order after the whole form is filled. So the
+  // bytes are snapshotted at SELECTION time, while the grant is fresh: each
+  // picked file is copied into an in-memory Blob and its SHA-256 computed
+  // then. Submit consumes only the snapshots and never reads a raw File.
+  const intakeSnapshots = new Map();
+  const SNAPSHOT_REPICK_MESSAGE = 'We could not read one of your photos. Please pick it again, then continue.';
+  function snapshotIntakeFile(file) {
+    const entry = {blob:null, hash:null, error:null, done:null};
+    entry.done = (async () => {
+      try {
+        const buffer = await file.arrayBuffer();
+        const digest = await crypto.subtle.digest('SHA-256', buffer);
+        entry.hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+        entry.blob = new Blob([buffer], {type:file.type});
+      } catch (error) {
+        entry.error = error;
+        // Surface the failure now, while the customer can still re-pick with
+        // a live grant — never defer it to submit.
+        if (feedback) feedback.textContent = SNAPSHOT_REPICK_MESSAGE;
+      }
+      return entry;
+    })();
+    intakeSnapshots.set(file, entry);
+    return entry;
+  }
+  function snapshotSelection() {
+    let files;
+    try { files = selectedIntakeFiles(); } catch (_) { return; }
+    for (const file of files) if (!intakeSnapshots.has(file)) snapshotIntakeFile(file);
+  }
+  // app.js registers its change handler first (it loads before this file),
+  // so when this listener runs the accepted selection is already settled:
+  // a rejected pick never enters selectedIntakeFiles() and is never read.
+  const photoInput = document.getElementById('photoUpload');
+  if (photoInput) photoInput.addEventListener('change', snapshotSelection);
+
   async function jsonFetch(path, options={}) {
     const controller = new AbortController();
     const timer = setTimeout(()=>controller.abort(),90000);
@@ -455,10 +493,16 @@
       // A content fingerprint preserves idempotency on a network retry, including
       // files with identical names but different bytes. Changed input gets a new key.
       const hashes=[];
-      for(const f of files){const bytes=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());hashes.push(Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''));}
+      for(const f of files){
+        const entry=intakeSnapshots.get(f);
+        if(!entry) throw new Error(SNAPSHOT_REPICK_MESSAGE);
+        await entry.done;
+        if(entry.error || !entry.blob || !entry.hash) throw new Error(SNAPSHOT_REPICK_MESSAGE);
+        hashes.push(entry.hash);
+      }
       const fingerprint=JSON.stringify([request,hashes]);
       if(!pending || pending.fingerprint!==fingerprint)pending={fingerprint,key:crypto.randomUUID()};
-      const payload=new FormData();payload.append('request',JSON.stringify(request));files.forEach(f=>payload.append('files',f,f.name));
+      const payload=new FormData();payload.append('request',JSON.stringify(request));files.forEach(f=>payload.append('files',intakeSnapshots.get(f).blob,f.name));
       const data=await jsonFetch('/orders',{method:'POST',headers:{'Idempotency-Key':pending.key},body:payload});
       const order={order_id:data.order_id,recovery_token:data.recovery_token};
       if(!validOrder(order))throw new Error('We could not save your recovery link. Please try again before paying.');

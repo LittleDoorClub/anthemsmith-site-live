@@ -115,6 +115,43 @@
   }
   photoInput.addEventListener('change', checkFiles);
 
+  // Android photo pickers grant only temporary read access to a picked File:
+  // by submit time the grant can be gone and File.arrayBuffer() throws
+  // NotReadableError, killing the claim after the whole form is filled. So the
+  // bytes are snapshotted at SELECTION time, while the grant is fresh: each
+  // picked file is copied into an in-memory Blob and its SHA-256 computed
+  // then. Submit consumes only the snapshots and never reads a raw File.
+  // (Same fix as order-client.js.)
+  const intakeSnapshots = new Map();
+  const SNAPSHOT_REPICK_MESSAGE = 'We could not read one of your photos. Please pick it again, then continue.';
+  function snapshotIntakeFile(file) {
+    const entry = { blob: null, hash: null, error: null, done: null };
+    entry.done = (async () => {
+      try {
+        const buffer = await file.arrayBuffer();
+        const digest = await crypto.subtle.digest('SHA-256', buffer);
+        entry.hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+        entry.blob = new Blob([buffer], { type: file.type });
+      } catch (error) {
+        entry.error = error;
+        // Surface the failure now, while the customer can still re-pick with
+        // a live grant — never defer it to submit.
+        photoCount.textContent = SNAPSHOT_REPICK_MESSAGE;
+      }
+      return entry;
+    })();
+    intakeSnapshots.set(file, entry);
+    return entry;
+  }
+  function snapshotSelection() {
+    for (const file of selectedFiles()) {
+      if (!intakeSnapshots.has(file)) snapshotIntakeFile(file);
+    }
+  }
+  // Registered after checkFiles, so when this listener runs the accepted
+  // selection is already settled and counted.
+  photoInput.addEventListener('change', snapshotSelection);
+
   function collect() {
     const files = selectedFiles();
     if (!files.length) throw new Error('Add at least one photo or a grid screenshot — that is what your song is built from.');
@@ -210,14 +247,17 @@
       // order form's pattern). Changed input gets a new key.
       const hashes = [];
       for (const f of collected.files) {
-        const bytes = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
-        hashes.push(Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join(''));
+        const entry = intakeSnapshots.get(f);
+        if (!entry) { statusLine.textContent = SNAPSHOT_REPICK_MESSAGE; return; }
+        await entry.done;
+        if (entry.error || !entry.blob || !entry.hash) { statusLine.textContent = SNAPSHOT_REPICK_MESSAGE; return; }
+        hashes.push(entry.hash);
       }
       const fingerprint = JSON.stringify([collected.request, hashes]);
       if (!pending || pending.fingerprint !== fingerprint) pending = { fingerprint, key: crypto.randomUUID() };
       const payload = new FormData();
       payload.append('request', JSON.stringify(collected.request));
-      collected.files.forEach(f => payload.append('files', f, f.name));
+      collected.files.forEach(f => payload.append('files', intakeSnapshots.get(f).blob, f.name));
       const result = await jsonFetch('/claims', {
         method: 'POST', headers: { 'Idempotency-Key': pending.key }, body: payload
       });
