@@ -70,6 +70,14 @@
     if (video && /^[a-zA-Z0-9_-]{11}$/.test(video)) return 'https://www.youtube.com/watch?v='+video;
     throw new Error(message);
   }
+  const SOURCE_LINE_MESSAGE = 'One more thing: your chorus is sung from a line in your own words, and there is not one yet. Add a line in the "Captions and inside jokes" box \u2014 exactly how you would say it \u2014 and we will use your words just as you wrote them.';
+  function customerLine(value) {
+    // The chorus anchor must be the customer's own words (F1): one real
+    // line in the captions or the details. Names, a handle, links and the
+    // musical reference never count \u2014 none of them is a line they wrote.
+    const words = (value || '').split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w));
+    return words.length >= 4;
+  }
   function updateSoundFields() {
     const fields=form.elements;
     const artist=fields.artist.value.trim(), song=fields.song.value.trim(), url=fields.referenceUrl;
@@ -108,6 +116,9 @@
     }
     if (!reference.genre && !reference.url && !reference.artist) {
       throw new Error('Choose a genre, paste a song link, or enter both an artist and song title.');
+    }
+    if (!customerLine(values[captionsField]) && !customerLine(values.details)) {
+      throw new Error(SOURCE_LINE_MESSAGE);
     }
     const request = {
       schema_version:2,
