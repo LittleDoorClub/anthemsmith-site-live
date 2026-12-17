@@ -70,7 +70,9 @@
     if (video && /^[a-zA-Z0-9_-]{11}$/.test(video)) return 'https://www.youtube.com/watch?v='+video;
     throw new Error(message);
   }
-  const SOURCE_LINE_MESSAGE = 'One more thing: your chorus is sung from a line in your own words, and there is not one yet. Add a line in the "Captions and inside jokes" box \u2014 exactly how you would say it \u2014 and we will use your words just as you wrote them.';
+  const SOURCE_LINE_MESSAGE = "We have your photos. Add one sentence in your own words so your song can include a line that's yours.";
+  const SOURCE_CHECKING_MESSAGE = "Checking your photos and story\u2026";
+  const SOURCE_READY_MESSAGE = "Your source is ready. Continue to $5 checkout.";
   function customerLine(value) {
     // The chorus anchor must be the customer's own words (F1): one real
     // line in the captions or the details. Names, a handle, links and the
@@ -116,9 +118,6 @@
     }
     if (!reference.genre && !reference.url && !reference.artist) {
       throw new Error('Choose a genre, paste a song link, or enter both an artist and song title.');
-    }
-    if (!customerLine(values[captionsField]) && !customerLine(values.details)) {
-      throw new Error(SOURCE_LINE_MESSAGE);
     }
     const request = {
       schema_version:2,
@@ -250,7 +249,7 @@
     try {
       const r = await fetch(endpoint(path),{...options,signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
       const body = await r.json().catch(()=>null);
-      if (!r.ok || !body || typeof body !== 'object') throw new Error(body?.message || (r.status===429?'Please wait a moment, then try again.':'We could not reach your order. Please try again.'));
+      if (!r.ok || !body || typeof body !== 'object') { const err=new Error(body?.message || (r.status===429?'Please wait a moment, then try again.':'We could not reach your order. Please try again.')); err.body=body; err.status=r.status; throw err; }
       return body;
     } finally {clearTimeout(timer);}
   }
@@ -399,7 +398,13 @@
   }
   async function createCheckout(order) {
     if (PAUSED) throw new Error('Checkout is paused. You can check your saved order here.');
-    const data=await jsonFetch('/orders/'+encodeURIComponent(order.order_id)+'/checkout',{method:'POST',headers:{Authorization:'Bearer '+order.recovery_token,'Idempotency-Key':order.order_id+'-checkout'}});
+    let data;
+    try {
+      data=await jsonFetch('/orders/'+encodeURIComponent(order.order_id)+'/checkout',{method:'POST',headers:{Authorization:'Bearer '+order.recovery_token,'Idempotency-Key':order.order_id+'-checkout'}});
+    } catch (e) {
+      if (e && e.body && (e.body.error==='source_unconfirmed' || e.body.error==='source_unclear')) { showSourcePrompt(order, e.body); return; }
+      throw e;
+    }
     const target=safeUrl(data.checkout_url,['checkout.stripe.com','buy.stripe.com']);
     if (!persist(order)) {
       showCheckout(order,target);
@@ -408,6 +413,21 @@
       return;
     }
     window.location.assign(target);
+  }
+  function showSourcePrompt(order, body) {
+    const src=body.source||{};
+    let message=body.message||'';
+    if (body.error==='source_unclear' && src.phrase) message+=' We read: "'+src.phrase+'"';
+    showOrder(order,'Your words, checked with you.',message);
+    if (src.phrase) action('Use these words',async()=>{
+      try {
+        await jsonFetch('/orders/'+encodeURIComponent(order.order_id)+'/source/confirm',{method:'POST',headers:{Authorization:'Bearer '+order.recovery_token,'Content-Type':'application/json'},body:JSON.stringify({})});
+        if (feedback) feedback.textContent=SOURCE_READY_MESSAGE;
+        await createCheckout(order);
+      } catch(e) { showOrder(order,'Your request is saved.',e.message); action('Try again',()=>watch(order)); }
+    });
+    action('Check payment status',()=>watch(order));
+    brief.scrollIntoView({behavior:'smooth',block:'start'});
   }
   async function loadPrivateSong(order) {
     const controller=new AbortController();
@@ -584,7 +604,7 @@
       if(!validOrder(order))throw new Error('We could not save your recovery link. Please try again before paying.');
       draft=order;
       persist(order);feedback.textContent='';
-      feedback.textContent='Taking you to payment…';
+      feedback.textContent=SOURCE_CHECKING_MESSAGE;
       if(data.status==='awaiting_payment' || data.status==='draft') await createCheckout(order);
       else await watch(order);
       brief.scrollIntoView({behavior:'smooth',block:'start'});
