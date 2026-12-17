@@ -211,11 +211,16 @@
         let kept=null;
         try { kept=JSON.parse(sessionStorage.getItem('anthemsmith_private_'+order.order_id)||'null'); } catch (_) {}
         const shareToken=order.share_token || (kept && kept.share_token) || null;
-        sessionStorage.setItem('anthemsmith_private_'+order.order_id,JSON.stringify({order_id:order.order_id,token:order.recovery_token,share_token:shareToken}));
+        const key='anthemsmith_private_'+order.order_id;
+        const value=JSON.stringify({order_id:order.order_id,token:order.recovery_token,share_token:shareToken});
+        sessionStorage.setItem(key,value);
+        return sessionStorage.getItem(key)===value;
       } else {
-        localStorage.setItem(storageKey,JSON.stringify(order));
+        const value=JSON.stringify(order);
+        localStorage.setItem(storageKey,value);
+        return localStorage.getItem(storageKey)===value;
       }
-    } catch (_) { /* The customer can still save the complete private link. */ }
+    } catch (_) { return false; }
   }
   function recoveryUrl(order) {
     if (uuid.test(order.order_id)) {
@@ -262,13 +267,19 @@
     } else fallbackCopy(url,done);
   }
   function shareControls(order) {
-    const url=sharePageUrl(order);
+    const songUrl=sharePageUrl(order);
+    const offerUrl='https://anthemsmith.com/?utm_source=listener&utm_medium=referral&utm_campaign=song#builder';
+    // A private recovery link may not carry a public share capability. Never
+    // substitute owner authority: keep a usable, clearly labeled offer link.
+    const url=songUrl || offerUrl;
     const title='My AnthemSmith song';
-    const text='AnthemSmith turned my photo into a full custom song — hear it, then get your own for $5: https://anthemsmith.com';
+    const text=songUrl
+      ? 'AnthemSmith turned my photo into a full custom song — hear it, then get your own for $5: https://anthemsmith.com'
+      : 'Make a custom song from your photos and story for $5 with AnthemSmith.';
     const wrap=document.createElement('div');
-    const heading=document.createElement('h3');heading.textContent='Share your song';
+    const heading=document.createElement('h3');heading.textContent=songUrl ? 'Share your song' : 'Send your song or invite a friend';
     const shareBtn=document.createElement('button');
-    shareBtn.type='button';shareBtn.className='primary';shareBtn.textContent='Share…';
+    shareBtn.type='button';shareBtn.className='primary';shareBtn.textContent=songUrl ? 'Share…' : 'Share MP3 or $5 offer';
     shareBtn.addEventListener('click',async()=>{
       // Prefer sharing the actual files (the MP3 and the photo) so the song
       // itself travels; fall back to title/text/link where files cannot go.
@@ -277,8 +288,8 @@
         if (songBlob && songBlobOrderId===order.order_id) {
           files.push(new File([songBlob],'AnthemSmith-song.mp3',{type:'audio/mpeg'}));
         }
-        if (url) try {
-          const photoResponse=await fetch(url+'/photo',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+        if (songUrl) try {
+          const photoResponse=await fetch(songUrl+'/photo',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
           if (photoResponse.ok) {
             const photoBlob=await photoResponse.blob();
             if (photoBlob.type.startsWith('image/')) {
@@ -301,18 +312,19 @@
     const wa=document.createElement('a');
     wa.href='https://wa.me/?text='+encodeURIComponent(text+' '+url);
     wa.target='_blank'; wa.rel='noopener noreferrer';
-    wa.className='primary'; wa.textContent='WhatsApp';
+    wa.className='primary'; wa.textContent=songUrl ? 'WhatsApp' : 'Send $5 offer on WhatsApp';
     const copyBtn=document.createElement('button');
-    copyBtn.type='button'; copyBtn.className='primary'; copyBtn.textContent='Copy link';
+    copyBtn.type='button'; copyBtn.className='primary'; copyBtn.textContent=songUrl ? 'Copy link' : 'Copy $5 offer link';
     copyBtn.addEventListener('click',()=>copyShareLink(url,copyBtn));
     const igNote=document.createElement('p');
     igNote.className='small';
-    igNote.textContent='Sharing to Instagram? Tap Share and choose Instagram — your photo and the song itself attach there. Instagram offers no web link that composes a post or DM, so the Share button is the way in.';
+    igNote.textContent=songUrl
+      ? 'Share can attach your MP3 and the photo on your public song page. Check the attachments before sending, or download the MP3 to share the audio only.'
+      : 'The offer link invites friends to AnthemSmith. To send the song itself, use Share on a device that supports audio files, or download your MP3 above and attach it.';
     const cta=document.createElement('a');
-    cta.href='https://anthemsmith.com'; cta.className='primary';
+    cta.href=offerUrl; cta.className='primary';
     cta.textContent='Get your own song — $5';
-    if (url) wrap.append(heading,shareBtn,wa,copyBtn,igNote,cta);
-    else wrap.append(heading,shareBtn,igNote,cta);
+    wrap.append(heading,shareBtn,wa,copyBtn,igNote,cta);
     return wrap;
   }
   function clearPoll() {if(pollTimer) clearTimeout(pollTimer);pollTimer=null;}
@@ -329,7 +341,7 @@
     const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=text;b.addEventListener('click',handler);brief.append(document.createElement('br'),b);return b;
   }
   function showCheckout(order, checkoutUrl) {
-    showOrder(order,'Your request is saved.','Complete secure payment to start your song. Keep your private order link so you can return from any device.');
+    showOrder(order,'Save your private link before paying.','This browser cannot remember your order. Copy the private order link below and keep it somewhere safe.');
     const link=document.createElement('a');link.href=safeUrl(checkoutUrl,['checkout.stripe.com','buy.stripe.com']);link.textContent='Pay securely — $5';link.className='primary checkout-link';
     // Same-tab checkout avoids relying on sessionStorage shared across windows.
     brief.append(document.createElement('br'),link);
@@ -338,7 +350,14 @@
   async function createCheckout(order) {
     if (PAUSED) throw new Error('Checkout is paused. You can check your saved order here.');
     const data=await jsonFetch('/orders/'+encodeURIComponent(order.order_id)+'/checkout',{method:'POST',headers:{Authorization:'Bearer '+order.recovery_token,'Idempotency-Key':order.order_id+'-checkout'}});
-    window.location.assign(safeUrl(data.checkout_url,['checkout.stripe.com','buy.stripe.com']));
+    const target=safeUrl(data.checkout_url,['checkout.stripe.com','buy.stripe.com']);
+    if (!persist(order)) {
+      showCheckout(order,target);
+      if (feedback) feedback.textContent='This browser cannot save the order. Save the private link below before paying.';
+      brief.scrollIntoView({behavior:'smooth',block:'start'});
+      return;
+    }
+    window.location.assign(target);
   }
   async function loadPrivateSong(order) {
     const controller=new AbortController();
@@ -491,6 +510,7 @@
   if (form) window.submitInstant=async function() {
     if(PAUSED){feedback.textContent=PAUSE_MESSAGE;button.disabled=true;return;}
     if(busy)return;
+    let draft=null;
     updateSoundFields();
     if(!form.reportValidity())return;
     busy=true;button.disabled=true;feedback.textContent='Saving your story…';
@@ -512,12 +532,22 @@
       const data=await jsonFetch('/orders',{method:'POST',headers:{'Idempotency-Key':pending.key},body:payload});
       const order={order_id:data.order_id,recovery_token:data.recovery_token,share_token:data.share_token};
       if(!validOrder(order))throw new Error('We could not save your recovery link. Please try again before paying.');
+      draft=order;
       persist(order);feedback.textContent='';
       feedback.textContent='Taking you to payment…';
       if(data.status==='awaiting_payment' || data.status==='draft') await createCheckout(order);
       else await watch(order);
       brief.scrollIntoView({behavior:'smooth',block:'start'});
-    }catch(e){feedback.textContent=e.name==='AbortError'?'Saving timed out. Try again; the same request will not be duplicated.':e.message;}
+    }catch(e){
+      if (draft) {
+        feedback.textContent=e.message;
+        showOrder(draft,'Your request is saved.','Save the private link below. Check payment status before retrying checkout.');
+        action('Check payment status',()=>watch(draft));
+        brief.scrollIntoView({behavior:'smooth',block:'start'});
+      } else {
+        feedback.textContent=e.name==='AbortError'?'Saving timed out. Try again; the same request will not be duplicated.':e.message;
+      }
+    }
     finally{busy=false;button.disabled=false;}
   };
   function restore() {
