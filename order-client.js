@@ -12,6 +12,25 @@
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const oldOrder = /^AS-[A-Za-z0-9_-]{8,80}$/;
   const cancelledReturn = new URLSearchParams(location.search).get('cancelled') === '1';
+  // Item 42 — campaign attribution capture (additive, optional): read ONLY
+  // the allowlisted source/click-ID params from the landing URL, at form
+  // load here and again in collect() so a late query change is not lost.
+  // Sanitized: control chars stripped, trimmed, max 200 chars each;
+  // empty values dropped entirely. Sent as one nested `attribution`
+  // object on the create brief, only when non-empty.
+  const ATTRIBUTION_KEYS = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','fbclid','gclid','ttclid'];
+  function captureAttribution() {
+    const params = new URLSearchParams(location.search);
+    const out = {};
+    for (const key of ATTRIBUTION_KEYS) {
+      const raw = params.get(key);
+      if (raw === null) continue;
+      const clean = raw.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 200);
+      if (clean) out[key] = clean;
+    }
+    return out;
+  }
+  const landingAttribution = captureAttribution();
   const api = new URL(window.ANTHEMSMITH_API_BASE || '/api', location.origin);
   const captionsField = 'laneDetails2';
   let pending = null, busy = false, pollTimer = null, networkFailures = 0;
@@ -134,6 +153,10 @@
       consent:true,
       files:files.map(f=>({name:f.name,type:f.type,size:f.size,last_modified:f.lastModified}))
     };
+    // Item 42: fresh capture wins per key; the form-load capture fills
+    // any key the current query no longer carries. Omitted when empty.
+    const attribution = {...landingAttribution, ...captureAttribution()};
+    if (Object.keys(attribution).length) request.attribution = attribution;
     return {request,files};
   }
   function setDelivery() {
