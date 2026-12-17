@@ -19,7 +19,7 @@
   let pending = null, busy = false, claimed = false;
 
   const MOODS = {
-    'My Story': ['Life journey', 'Hometown roots', 'Comeback', 'Celebration', 'Surprise me'],
+    'My Story': ['Life journey', 'Hometown roots', 'Comeback', 'Celebration', 'Heartbreak', 'Surprise me'],
     'Funny': ['Playful roast', 'Inside jokes', 'Birthday chaos', 'Surprise me'],
     'Couples': ['In love', 'Crush', 'Missing you', 'Breakup', 'Anniversary', 'Surprise me'],
     'Friendship': ['Best friends', 'Partners in crime', 'Funny', 'Flirty', 'Falling out', 'Surprise me']
