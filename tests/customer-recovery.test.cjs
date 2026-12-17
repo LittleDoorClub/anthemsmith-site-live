@@ -47,6 +47,7 @@ async function environment(t,{form=false,stored=false,storageDenied=false,checko
     const f=w.document.getElementById('songForm');
     f.querySelector('[name=voice][value=Female]').checked=true;
     f.elements.namedItem('genre').value='Pop';
+    f.elements.namedItem('laneDetails2').value='Fixture line in the customers own words for the source gate.';
     const email=f.querySelector('[name=delivery][value=email]');email.checked=true;email.dispatchEvent(new w.Event('change'));
     f.elements.namedItem('email').value='fixture@example.invalid';
     w.document.getElementById('consent_rights').checked=true;
