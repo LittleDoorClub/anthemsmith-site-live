@@ -53,7 +53,9 @@ function showFiles(kind){
   remove.onclick=()=>{intakeFiles[kind].splice(index,1);document.getElementById(c.input).value='';document.getElementById(c.input).setCustomValidity('');showFiles(kind)};
   figure.append(img,cap,remove);container.append(figure);
  });
- document.getElementById(c.status).textContent=intakeFiles[kind].length+' selected';
+ const st=document.getElementById(c.status),box=st.closest('.upload-required');
+ if(intakeFiles[kind].length){st.textContent='\u2713 '+intakeFiles[kind].length+' photo'+(intakeFiles[kind].length>1?'s':'')+' ready';st.classList.add('good');if(box)box.classList.add('satisfied')}
+ else{st.textContent='';st.classList.remove('good');if(box)box.classList.remove('satisfied')}
 }
 for(const kind of Object.keys(fileConfig)){
  const c=fileConfig[kind],input=document.getElementById(c.input);
@@ -63,7 +65,7 @@ for(const kind of Object.keys(fileConfig)){
   else if(selected.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)))error='Use JPG, PNG or WebP images.';
   else if(selected.some(f=>f.size===0||f.size>15*1024*1024))error='Each image must contain data and be no larger than 15 MB.';
   else if(selected.reduce((total,f)=>total+f.size,0)>50*1024*1024)error='Keep the selected images under 50 MB in total.';
-  if(error){input.value='';input.setCustomValidity(error);document.getElementById(c.status).textContent=error;return}
+  if(error){input.value='';input.setCustomValidity(error);const st2=document.getElementById(c.status);st2.textContent=error;st2.classList.remove('good');const bx=st2.closest('.upload-required');if(bx)bx.classList.remove('satisfied');return}
   input.setCustomValidity('');if(selected.length)intakeFiles[kind]=selected;showFiles(kind);
  });
 }

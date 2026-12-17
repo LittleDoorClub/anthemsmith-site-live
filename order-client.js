@@ -76,8 +76,13 @@
     fields.genre.required=!url.value.trim() && !artist && !song;
     fields.artist.required=!url.value.trim() && Boolean(song);
     fields.song.required=!url.value.trim() && Boolean(artist);
-    try {trackUrl(url.value);url.setCustomValidity('');}
-    catch (error) {url.setCustomValidity(error.message);}
+    const refStatus=document.getElementById('referenceStatus');
+    try {const canon=trackUrl(url.value);url.setCustomValidity('');
+      if (refStatus) { if (canon) {refStatus.textContent='\u2713 Got it \u2014 we will study that song\u2019s sound. Your link covers the sound, so genre is optional.';refStatus.className='field-status good';} else {refStatus.textContent='';refStatus.className='field-status';} }
+    }
+    catch (error) {url.setCustomValidity(error.message);
+      if (refStatus) {refStatus.textContent=error.message+' Paste the full link from YouTube or Spotify.';refStatus.className='field-status bad';}
+    }
   }
   function collect() {
     const values = Object.fromEntries(Array.from(new FormData(form)).filter(([,v]) => typeof v === 'string'));
@@ -129,6 +134,35 @@
     phone.disabled = !sms; phone.required = sms;
     email.disabled = sms; email.required = !sms;
   }
+  function updatePhoneStatus(){
+    const el=document.getElementById('phoneStatus'); if(!el) return;
+    const checked=form.querySelector('[name="delivery"]:checked');
+    const sms=!checked || checked.value==='sms';
+    const raw=(document.getElementById('deliveryPhone')?.value||'').trim();
+    if(!sms||!raw){el.textContent='';el.className='field-status';return;}
+    try{const n=phoneNumber(raw);
+      const disp=/^\+1\d{10}$/.test(n)?'('+n.slice(2,5)+') '+n.slice(5,8)+'-'+n.slice(8):n;
+      el.textContent='\u2713 '+disp+' \u2014 your private song link lands here.';el.className='field-status good';
+    }catch(e){el.textContent=e.message;el.className='field-status bad';}
+  }
+  function updateFormHint(){
+    const hint=document.getElementById('formHint'); if(!hint) return;
+    if (typeof PAUSED!=='undefined' && PAUSED) {hint.textContent='';return;}
+    const f=form.elements; const missing=[];
+    let files=[]; try{files=selectedIntakeFiles();}catch(_){}
+    if(!files.length) missing.push('a photo or grid screenshot');
+    if(!['Male','Female'].includes(f.voice.value)) missing.push('a voice');
+    let urlOk=false; try{urlOk=Boolean(trackUrl(f.referenceUrl.value));}catch(_){}
+    if(!f.genre.value && !urlOk && !(f.artist.value.trim()&&f.song.value.trim())) missing.push('a genre, a song link, or an artist + song title');
+    const checked=form.querySelector('[name="delivery"]:checked');
+    const sms=!checked || checked.value==='sms';
+    if(sms && !(f.phone?.value||'').trim()) missing.push('your mobile number');
+    if(!sms && !(f.email?.value||'').trim()) missing.push('your email');
+    const consent=document.getElementById('consent_rights');
+    if(consent && !consent.checked) missing.push('the permission checkbox');
+    if(missing.length){hint.textContent='Still needed: '+missing[0]+(missing.length>1?' (+'+(missing.length-1)+' more)':'')+'.';hint.className='form-hint';}
+    else{hint.textContent='\u2713 Everything\u2019s in \u2014 you\u2019re ready.';hint.className='form-hint ready';}
+  }
 
   // Containment gate (incident). Ordering stays paused until live verification passes, so no
   // new order, upload or payment can leave this page. Recovery of an existing order is NOT paused:
@@ -142,10 +176,15 @@
     form.querySelectorAll('[name="delivery"]').forEach(el=>el.addEventListener('change',setDelivery));
     setDelivery();
     updateSoundFields();
+    updatePhoneStatus();
+    updateFormHint();
     form.addEventListener('input',event=>{
       feedback.textContent='';
       if (['genre','artist','song','referenceUrl'].includes(event.target.name)) updateSoundFields();
+      updatePhoneStatus();
+      updateFormHint();
     });
+    form.addEventListener('change',()=>{updateSoundFields();updatePhoneStatus();updateFormHint();});
     form.addEventListener('invalid',event=>{
       const details=event.target.closest('details');
       if (details) details.open=true;
@@ -513,7 +552,7 @@
     let draft=null;
     updateSoundFields();
     if(!form.reportValidity())return;
-    busy=true;button.disabled=true;feedback.textContent='Saving your story…';
+    busy=true;button.disabled=true;button.textContent='Creating your checkout\u2026';feedback.textContent='Saving your story\u2026';
     try{
       const {request,files}=collect();
       // A content fingerprint preserves idempotency on a network retry, including
@@ -548,7 +587,7 @@
         feedback.textContent=e.name==='AbortError'?'Saving timed out. Try again; the same request will not be duplicated.':e.message;
       }
     }
-    finally{busy=false;button.disabled=false;}
+    finally{busy=false;button.disabled=false;button.textContent='Continue to secure payment \u2014 $5';}
   };
   function restore() {
     const search=new URLSearchParams(location.search),hash=new URLSearchParams(location.hash.slice(1));
