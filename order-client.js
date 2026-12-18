@@ -184,6 +184,7 @@
     const f=form.elements; const missing=[];
     let files=[]; try{files=selectedIntakeFiles();}catch(_){}
     if(!files.length) missing.push('a photo or grid screenshot');
+    if(!customerLine(f[captionsField]?.value||'') && !customerLine(f.details?.value||'')) missing.push('one sentence in your own words');
     if(!['Male','Female'].includes(f.voice.value)) missing.push('a voice');
     let urlOk=false; try{urlOk=Boolean(trackUrl(f.referenceUrl.value));}catch(_){}
     if(!f.genre.value && !urlOk && !(f.artist.value.trim()&&f.song.value.trim())) missing.push('a genre, a song link, or an artist + song title');
@@ -426,6 +427,7 @@
       data=await jsonFetch('/orders/'+encodeURIComponent(order.order_id)+'/checkout',{method:'POST',headers:{Authorization:'Bearer '+order.recovery_token,'Idempotency-Key':order.order_id+'-checkout'}});
     } catch (e) {
       if (e && e.body && (e.body.error==='source_unconfirmed' || e.body.error==='source_unclear')) { showSourcePrompt(order, e.body); return; }
+      if (e && e.body && (e.body.error==='source_invalid' || e.body.error==='source_check_failed')) { showSourceFix(order, e.body); return; }
       throw e;
     }
     const target=safeUrl(data.checkout_url,['checkout.stripe.com','buy.stripe.com']);
@@ -448,6 +450,22 @@
         if (feedback) feedback.textContent=SOURCE_READY_MESSAGE;
         await createCheckout(order);
       } catch(e) { showOrder(order,'Your request is saved.',e.message); action('Try again',()=>watch(order)); }
+    });
+    action('Check payment status',()=>watch(order));
+    brief.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  function showSourceFix(order, body) {
+    showOrder(order, 'One more thing \u2014 your own words.', body.message || SOURCE_LINE_MESSAGE);
+    const label=document.createElement('label');label.textContent='Add one sentence in your own words';const field=document.createElement('textarea');field.maxLength=12000;label.append(field);brief.append(label);
+    const error=document.createElement('p');error.setAttribute('role','status');brief.append(error);
+    const b=action('Save and continue to payment',async()=>{
+      if(!customerLine(field.value)){error.textContent='That needs to be one full sentence in your own words \u2014 a few more words and you are set.';field.focus();return;}
+      b.disabled=true;
+      try{
+        await jsonFetch('/orders/'+encodeURIComponent(order.order_id)+'/details',{method:'PATCH',headers:{Authorization:'Bearer '+order.recovery_token,'Content-Type':'application/json'},body:JSON.stringify({details:field.value.trim()})});
+        if (feedback) feedback.textContent=SOURCE_READY_MESSAGE;
+        await createCheckout(order);
+      }catch(e){error.textContent=e.message;b.disabled=false;}
     });
     action('Check payment status',()=>watch(order));
     brief.scrollIntoView({behavior:'smooth',block:'start'});
